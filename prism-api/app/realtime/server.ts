@@ -3,6 +3,7 @@ import type { Duplex } from 'node:stream'
 
 import { WebSocketServer, type RawData, type WebSocket } from 'ws'
 
+import { buildAiChatPayload } from '../data/ai-chat-access.ts'
 import {
   authenticateClient,
   historyCollectionEnabled,
@@ -184,6 +185,7 @@ export function attachRealtimeServer(server: http.Server) {
 
       websocket.send(
         JSON.stringify({
+          aiChat: buildAiChatPayload(client),
           clientId: client.id,
           historyCollection: historyCollectionEnabled(client.history_collection),
           name: client.name,

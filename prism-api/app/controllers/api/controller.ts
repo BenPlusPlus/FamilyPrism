@@ -10,6 +10,12 @@ import {
   updateClientLastSeenVersion,
 } from "../../data/clients.ts";
 import { serveUpdateManifest } from "../../data/client-package.ts";
+import {
+  ingestChatMessages,
+  MAX_CHAT_MESSAGE_BATCH,
+  MAX_CHAT_MESSAGE_TEXT_LENGTH,
+} from "../../data/chat-messages.ts";
+import { CHAT_MESSAGE_KINDS } from "../../data/schema.ts";
 import { recordDnsDirectiveResult } from "../../data/dns-directives.ts";
 import {
   registerRouterBridge,
@@ -46,6 +52,25 @@ let visitSchema = s.object({
 
 let visitBatchSchema = s.object({
   visits: s.array(visitSchema),
+});
+
+let optionalText = (max: number) => s.optional(s.nullable(s.string().pipe(maxLength(max))));
+
+let chatMessageSchema = s.object({
+  kind: s.enum_(CHAT_MESSAGE_KINDS),
+  model: optionalText(255),
+  projectName: optionalText(1000),
+  provider: s.string().pipe(minLength(1), maxLength(100)),
+  recordId: s.string().pipe(minLength(1), maxLength(64)),
+  sentAt: s.string().pipe(minLength(1), maxLength(64)),
+  text: s.string().pipe(maxLength(MAX_CHAT_MESSAGE_TEXT_LENGTH)),
+  threadId: s.string().pipe(minLength(1), maxLength(255)),
+  threadTitle: optionalText(1000),
+  windowsUser: s.string().pipe(minLength(1), maxLength(255)),
+});
+
+let chatMessageBatchSchema = s.object({
+  messages: s.array(chatMessageSchema),
 });
 
 const MAX_SCREENSHOT_BYTES = 10 * 1024 * 1024;
@@ -267,6 +292,53 @@ export const apiClients = {
       }
 
       await ingestVisits(client.id, parsed.value.visits);
+      return new Response(null, { status: 204 });
+    },
+
+    /** Chat messages the Service recorded before PrismCode sent them (ADR 0009). */
+    async chatMessages({ params, request }) {
+      let requestClientId = request.headers.get("x-client-id")?.trim();
+      let credential = readBearerCredential(request);
+      if (!requestClientId || requestClientId !== params.clientId || !credential) {
+        return Response.json({ message: "Missing client credentials." }, { status: 401 });
+      }
+
+      let client = await authenticateClient(requestClientId, credential);
+      if (!client) {
+        return Response.json({ message: "Invalid client credentials." }, { status: 401 });
+      }
+
+      let payload: unknown;
+      try {
+        payload = await request.json();
+      } catch {
+        return Response.json({ message: "Invalid JSON body." }, { status: 400 });
+      }
+
+      let parsed = s.parseSafe(chatMessageBatchSchema, payload);
+      if (
+        !parsed.success ||
+        parsed.value.messages.length > MAX_CHAT_MESSAGE_BATCH ||
+        parsed.value.messages.some((message) => Number.isNaN(Date.parse(message.sentAt)))
+      ) {
+        return Response.json(
+          {
+            issues: parsed.success ? undefined : parsed.issues,
+            message: "Invalid Chat message batch payload.",
+          },
+          { status: 400 },
+        );
+      }
+
+      await ingestChatMessages(
+        client.id,
+        parsed.value.messages.map((message) => ({
+          ...message,
+          model: message.model ?? null,
+          projectName: message.projectName ?? null,
+          threadTitle: message.threadTitle ?? null,
+        })),
+      );
       return new Response(null, { status: 204 });
     },
 

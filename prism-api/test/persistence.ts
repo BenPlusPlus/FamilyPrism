@@ -28,6 +28,9 @@ const TEST_TABLES = [
     last_screenshot_at text,
     last_seen_version text,
     history_collection integer not null default 1,
+    ai_chat_standing text not null default 'on' check (ai_chat_standing in ('on', 'off')),
+    ai_chat_timed text check (ai_chat_timed is null or ai_chat_timed in ('on', 'off')),
+    ai_chat_timed_expires_at text,
     created_at text not null default (datetime('now')),
     updated_at text not null default (datetime('now'))
   )`,
@@ -145,6 +148,24 @@ const TEST_TABLES = [
   )`,
   `create unique index visits_duplicate_idx
     on visits (client_id, windows_user, browser, browser_profile, visited_at, url_hash)`,
+  `create table chat_messages (
+    id text primary key,
+    client_id text not null references clients (id) on delete cascade,
+    record_id text not null,
+    windows_user text not null,
+    kind text not null check (kind in ('message', 'steer', 'answer')),
+    provider text not null,
+    model text,
+    thread_id text not null,
+    thread_title text,
+    project_name text,
+    text text not null,
+    sent_at text not null,
+    received_at text not null,
+    created_at text not null default (datetime('now')),
+    updated_at text not null default (datetime('now'))
+  )`,
+  `create unique index chat_messages_record_idx on chat_messages (client_id, record_id)`,
   `create table router_bridges (
     id text primary key,
     name text not null,
