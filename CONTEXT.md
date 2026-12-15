@@ -107,3 +107,19 @@ _Avoid_: master device, controller, router agent, proxy
 **Device access**:
 Whether a Network device is blocked or allowed at the router. Blocked means all of its MAC addresses are in the router's MAC filter table. Like DNS, it has standing access and can be changed for a DNS time limit preset, after which standing access returns.
 _Avoid_: enabled/disabled, Internet profile (that's for Clients), MAC filtering (as the switch name)
+
+**PrismCode**:
+FamilyPrism's own build of the open-source T3 Code app for chatting with AI coding agents. It is the only AI chat app FamilyPrism controls. It lives in a separate, private repository and asks the Service before every message it sends to a model.
+_Avoid_: T3 Code (that's the upstream product), the AI app, the chat client
+
+**AI chat**:
+Sending messages to an AI model from PrismCode on a Client. Reading earlier threads, browsing files, and other PrismCode features aren't AI chat.
+_Avoid_: AI access, model access, prompting
+
+**AI chat access**:
+Whether AI chat is on or off for a Client. It applies to every Windows user on the PC. Like Device access, it has standing access, on by default, and can be changed for a DNS time limit preset, after which standing access returns. Turning it off also stops any reply a model is writing.
+_Avoid_: AI profile, AI block, chat lock, enabled/disabled
+
+**Chat message**:
+The text of one message a Windows user sent to an AI model in PrismCode: a new message, a message added while a reply was running, or an answer to a model's question. The Service records it before PrismCode sends it, and the server keeps it for Visit retention. Model replies are never recorded.
+_Avoid_: prompt (in console copy), transcript, conversation log, chat history
