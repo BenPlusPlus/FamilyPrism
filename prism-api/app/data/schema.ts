@@ -36,10 +36,15 @@ export const consoleInvitations = table({
   },
 })
 
+export const AI_CHAT_ACCESS = ['on', 'off'] as const
+
 export const clients = table({
   name: 'clients',
   columns: {
     id: c.varchar(255).notNull().primaryKey(),
+    ai_chat_standing: c.enum(AI_CHAT_ACCESS).notNull().default('on'),
+    ai_chat_timed: c.enum(AI_CHAT_ACCESS).nullable(),
+    ai_chat_timed_expires_at: c.varchar(64).nullable(),
     history_collection: c.boolean().notNull().default(true),
     last_screenshot_at: c.varchar(64).nullable(),
     last_seen_version: c.varchar(64).nullable(),
@@ -219,6 +224,31 @@ export const visits = table({
     url_hash: c.varchar(64).notNull(),
     title: c.text().notNull(),
     visited_at: c.varchar(64).notNull(),
+  },
+  timestamps: {
+    createdAt: 'created_at',
+    updatedAt: 'updated_at',
+  },
+})
+
+export const CHAT_MESSAGE_KINDS = ['message', 'steer', 'answer'] as const
+
+export const chatMessages = table({
+  name: 'chat_messages',
+  columns: {
+    id: c.varchar(255).notNull().primaryKey(),
+    client_id: c.varchar(255).notNull().references('clients', 'id').onDelete('cascade'),
+    record_id: c.varchar(64).notNull(),
+    windows_user: c.varchar(255).notNull(),
+    kind: c.enum(CHAT_MESSAGE_KINDS).notNull(),
+    provider: c.varchar(100).notNull(),
+    model: c.varchar(255).nullable(),
+    thread_id: c.varchar(255).notNull(),
+    thread_title: c.text().nullable(),
+    project_name: c.text().nullable(),
+    text: c.text().notNull(),
+    sent_at: c.varchar(64).notNull(),
+    received_at: c.varchar(64).notNull(),
   },
   timestamps: {
     createdAt: 'created_at',

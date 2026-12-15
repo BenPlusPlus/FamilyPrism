@@ -50,6 +50,11 @@ public static class PrismPaths
 
     public static string VisitCollectionPath => Path.Combine(SecureConfigDirectory, "visits.json");
 
+    public static string AiChatAccessPath => Path.Combine(SecureConfigDirectory, "ai-chat.json");
+
+    /// <summary>Chat messages waiting to upload. SYSTEM-only, so a Standard user can't delete them first.</summary>
+    public static string ChatOutboxDirectory => Path.Combine(SecureConfigDirectory, "ChatOutbox");
+
     public static string StatusPath => Path.Combine(StateDirectory, "agent-status.json");
 
     public static string PendingScreenshotRequestPath => Path.Combine(StateDirectory, "pending-screenshot-request.json");

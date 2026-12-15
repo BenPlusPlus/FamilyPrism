@@ -2500,3 +2500,70 @@ details.disclose > summary {
     padding-inline: 4px;
   }
 }
+
+/* ---------- AI chat (PrismCode, ADR 0009) ---------- */
+
+.stamp.ai-on { color: var(--home); background: var(--ok-soft); }
+.stamp.ai-off { color: var(--danger); background: var(--danger-soft); }
+
+/* The Client page's side column is narrow, so the presets wrap instead of overflowing. */
+.ai-chat-actions,
+.ai-chat-actions .device-presets {
+  flex-wrap: wrap;
+}
+
+.chat-log {
+  margin: 0;
+  padding: 0 20px;
+  list-style: none;
+}
+
+.chat-message {
+  padding: 14px 0;
+  border-top: 1px solid var(--line-soft);
+}
+
+.chat-message:first-child {
+  border-top: 0;
+}
+
+.chat-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--t-13);
+}
+
+.chat-meta time {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.chat-where {
+  margin: 2px 0 0;
+  font-size: var(--t-13);
+  overflow-wrap: anywhere;
+}
+
+.chat-text {
+  display: block;
+  margin: 8px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.chat-fold > summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.chat-fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.chat-fold[open] > summary {
+  display: none;
+}

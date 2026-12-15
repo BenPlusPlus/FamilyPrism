@@ -10,6 +10,7 @@ import {
   type DnsDirectiveStatus,
 } from "../../data/dns-overlay.ts";
 import { NO_INTERNET_PROFILE, type listDnsProfiles } from "../../data/dns-profiles.ts";
+import type { ChatMessageList } from "../../data/chat-messages.ts";
 import type { HistoryVisit } from "../../data/visits.ts";
 import { routes } from "../../routes.ts";
 import { Icon } from "../../ui/icons.tsx";
@@ -19,6 +20,7 @@ import { NoticeBar } from "../../ui/notice.tsx";
 import { VisitLog } from "../../ui/visit-log.tsx";
 import type { Notice } from "../../utils/notice.ts";
 import { formatDateTime } from "../../utils/time-zone.ts";
+import { AiChatPanel, ChatMessageLog, type AiChatView, type ChatFilter } from "./ai-chat-parts.tsx";
 
 const DNS_STATUS_LABEL: Record<DnsDirectiveStatus, string> = {
   applied: "Applied",
@@ -42,21 +44,25 @@ function internetProfileLabel(dns: {
   return dns.profile_name ?? "Unnamed profile";
 }
 
-export type ClientTab = "controls" | "history";
+export type ClientTab = "controls" | "history" | "ai-chat";
 
-/** Anything other than `history` opens the Controls tab. */
+/** Anything other than `history` or `ai-chat` opens the Controls tab. */
 export function parseClientTab(value: string | null): ClientTab {
-  return value === "history" ? "history" : "controls";
+  return value === "history" || value === "ai-chat" ? value : "controls";
 }
 
 export function clientTabHref(clientId: string, tab: ClientTab) {
   let href = routes.admin.clients.detail.href({ clientId });
-  return tab === "history" ? `${href}?tab=history` : href;
+  return tab === "controls" ? href : `${href}?tab=${tab}`;
 }
 
 export function ClientDetailPage(
   handle: Handle<{
     viewer: Viewer;
+    aiChat: AiChatView;
+    chatFilter: ChatFilter;
+    /** Loaded only for the AI chat tab. */
+    chatMessages: ChatMessageList | null;
     client: NonNullable<Awaited<ReturnType<typeof getClient>>> & ClientVersionView;
     connected: boolean;
     dnsProfiles: Awaited<ReturnType<typeof listDnsProfiles>>;
@@ -76,6 +82,9 @@ export function ClientDetailPage(
   return () => {
     let {
       viewer,
+      aiChat,
+      chatFilter,
+      chatMessages,
       client,
       connected,
       dnsProfiles,
@@ -93,6 +102,7 @@ export function ClientDetailPage(
     let formatTime = (value: string | number | Date) => formatDateTime(value, timeZone);
     let detailHref = clientTabHref(client.id, "controls");
     let historyHref = clientTabHref(client.id, "history");
+    let aiChatHref = clientTabHref(client.id, "ai-chat");
     let screenshotUrl = routes.admin.clients.screenshot.href({ clientId: client.id });
     let screenshotSrc = client.last_screenshot_at
       ? `${screenshotUrl}?t=${encodeURIComponent(client.last_screenshot_at)}`
@@ -146,11 +156,73 @@ export function ClientDetailPage(
           <a href={historyHref} aria-current={tab === "history" ? "page" : undefined}>
             History
           </a>
+          <a href={aiChatHref} aria-current={tab === "ai-chat" ? "page" : undefined}>
+            AI chat
+          </a>
         </nav>
 
         <NoticeBar notice={notice} />
 
-        {tab === "history" ? (
+        {tab === "ai-chat" ? (
+          <div class="stack">
+            <section class="panel" aria-labelledby="chat-title">
+              <div class="panel-head">
+                <div class="panel-head-lead">
+                  <h2 id="chat-title">Chat messages</h2>
+                  <span class={`stamp ai-${aiChat.timed?.access ?? aiChat.standing}`}>
+                    AI chat {(aiChat.timed?.access ?? aiChat.standing) === "on" ? "on" : "off"}
+                  </span>
+                </div>
+                <a class="row-link" href={detailHref}>
+                  Change AI chat
+                  <Icon name="chevron" />
+                </a>
+              </div>
+              <p class="panel-body hint">
+                What people on this PC sent to AI models in PrismCode, newest first. Replies from
+                the models aren't recorded. Kept for visit retention.
+              </p>
+              {chatMessages ? (
+                <ChatMessageLog
+                  clientId={client.id}
+                  filter={chatFilter}
+                  list={chatMessages}
+                  timeZone={timeZone}
+                />
+              ) : null}
+            </section>
+            {isAdmin ? (
+              <section class="panel danger-zone" aria-labelledby="chat-danger-title">
+                <div class="panel-head">
+                  <h2 id="chat-danger-title">Danger zone</h2>
+                </div>
+                <div class="panel-body">
+                  <details class="disclose">
+                    <summary>
+                      <Icon name="chevron" />
+                      Clear Chat messages for {client.name}
+                    </summary>
+                    <form
+                      class="disclose-body"
+                      method="post"
+                      action={routes.admin.clients.clearChatMessages.href({ clientId: client.id })}
+                    >
+                      <p class="muted">
+                        Deletes every stored Chat message for this PC. New ones still appear.
+                      </p>
+                      <div class="form-foot">
+                        <span></span>
+                        <button class="btn danger" type="submit">
+                          Clear Chat messages for {client.name}
+                        </button>
+                      </div>
+                    </form>
+                  </details>
+                </div>
+              </section>
+            ) : null}
+          </div>
+        ) : tab === "history" ? (
           <div class="stack">
             <section class="panel" aria-labelledby="visits-title">
               <div class="panel-head">
@@ -542,6 +614,8 @@ export function ClientDetailPage(
                   </form>
                 </div>
               </section>
+
+              <AiChatPanel aiChat={aiChat} clientId={client.id} clientName={client.name} />
 
               <section class="panel" aria-labelledby="facts-title">
                 <div class="panel-head">

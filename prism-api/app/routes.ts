@@ -27,6 +27,10 @@ export const routes = route({
       delete: post(":clientId/delete"),
       clearHistory: post(":clientId/history/clear"),
       historyCollection: post(":clientId/history-collection"),
+      aiChat: post(":clientId/ai-chat"),
+      extendAiChat: post(":clientId/ai-chat/extend"),
+      endAiChat: post(":clientId/ai-chat/end"),
+      clearChatMessages: post(":clientId/ai-chat/clear"),
     }),
     groups: route("groups", {
       index: get("/"),
@@ -88,6 +92,7 @@ export const routes = route({
       register: post("register"),
       screenshot: post(":clientId/screenshot"),
       visits: post(":clientId/visits"),
+      chatMessages: post(":clientId/chat-messages"),
       dnsResult: post(":clientId/dns/result"),
       update: get(":clientId/update"),
     }),

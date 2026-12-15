@@ -13,6 +13,13 @@ import {
   listClientsWithGroups,
   setClientHistoryCollection,
 } from "../../data/clients.ts";
+import {
+  activeTimedAiChat,
+  AI_CHAT_MIN_CLIENT_VERSION,
+  clientSupportsAiChat,
+  standingAiChat,
+} from "../../data/ai-chat-access.ts";
+import { listChatMessages } from "../../data/chat-messages.ts";
 import { describeClientVersion } from "../../data/client-package.ts";
 import {
   extendDnsOverlay,
@@ -71,6 +78,7 @@ import { routes } from "../../routes.ts";
 import { getNotice, safeAdminReturnTo, withNotice, type Notice } from "../../utils/notice.ts";
 import { viewerFrom } from "../../ui/layout.tsx";
 import { render } from "../../utils/render.tsx";
+import { aiChatActions } from "./ai-chat-actions.ts";
 import { ClientDetailPage, clientTabHref, parseClientTab } from "./client-detail-page.tsx";
 import { ClientsPage } from "./clients-page.tsx";
 import { DashboardPage } from "./dashboard-page.tsx";
@@ -181,6 +189,7 @@ export const admin = {
 export const adminClients = {
   middleware: requireConsoleAccount(),
   actions: {
+    ...aiChatActions,
     async index({ get, request }) {
       let identity = getConsoleViewer({ get });
       let clients = await listRackClients();
@@ -197,8 +206,11 @@ export const adminClients = {
 
     async detail({ get, params, request }) {
       let identity = getConsoleViewer({ get });
-      let tab = parseClientTab(new URL(request.url).searchParams.get("tab"));
-      let [client, dnsProfiles, latestDnsState, recentVisits, timeZone] = await Promise.all([
+      let url = new URL(request.url);
+      let tab = parseClientTab(url.searchParams.get("tab"));
+      let chatUser = url.searchParams.get("user")?.trim() || undefined;
+      let chatSearch = url.searchParams.get("q")?.trim() || undefined;
+      let [client, dnsProfiles, latestDnsState, recentVisits, chatMessages, timeZone] = await Promise.all([
         getClient(params.clientId),
         listDnsProfiles(),
         getLatestDnsState(params.clientId),
@@ -207,6 +219,14 @@ export const adminClients = {
               clientId: params.clientId,
               pageSize: CLIENT_HISTORY_LIMIT,
             })
+          : null,
+        tab === "ai-chat"
+          ? listChatMessages(
+              params.clientId,
+              Number.parseInt(url.searchParams.get("page") ?? "1", 10),
+              new Date(),
+              { search: chatSearch, windowsUser: chatUser },
+            )
           : null,
         getHouseholdTimeZone(),
       ]);
@@ -229,6 +249,14 @@ export const adminClients = {
             ...describeClientVersion(client.last_seen_version, pin),
           }}
           connected={connectionRegistry.isClientConnected(client.id)}
+          aiChat={{
+            capable: clientSupportsAiChat(client.last_seen_version),
+            minVersion: AI_CHAT_MIN_CLIENT_VERSION,
+            standing: standingAiChat(client),
+            timed: activeTimedAiChat(client),
+          }}
+          chatFilter={{ search: chatSearch ?? "", windowsUser: chatUser ?? "" }}
+          chatMessages={chatMessages}
           overlayCapable={clientSupportsDnsOverlay(client.last_seen_version)}
           overlayMinVersion={DNS_OVERLAY_MIN_CLIENT_VERSION}
           noInternetCapable={clientSupportsNoInternet(client.last_seen_version)}

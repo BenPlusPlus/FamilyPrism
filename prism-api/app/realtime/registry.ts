@@ -1,5 +1,7 @@
 import { WebSocket } from "ws";
 
+import type { AiChatAccessPayload } from "../data/ai-chat-access.ts";
+
 export interface DisplayMessagePayload {
   messageId: string;
   text: string;
@@ -82,10 +84,12 @@ export class ClientConnectionRegistry {
 
   #sendPayload(
     clientId: string,
-    payload: ApplyDnsPayload | DisplayMessagePayload | TakeScreenshotPayload | {
-      historyCollection: boolean;
-      type: "client-state";
-    },
+    payload:
+      | ApplyDnsPayload
+      | DisplayMessagePayload
+      | TakeScreenshotPayload
+      | { historyCollection: boolean; type: "client-state" }
+      | { aiChat: AiChatAccessPayload; type: "client-state" },
   ) {
     let sockets = this.#connections.get(clientId);
     if (!sockets || sockets.size === 0) {
@@ -123,6 +127,14 @@ export class ClientConnectionRegistry {
 
   sendApplyDnsCommand(clientId: string, payload: ApplyDnsPayload) {
     return this.#sendPayload(clientId, payload);
+  }
+
+  /** Older Services ignore `client-state` fields they don't know. */
+  sendAiChatAccess(clientId: string, aiChat: AiChatAccessPayload) {
+    return this.#sendPayload(clientId, {
+      aiChat,
+      type: "client-state",
+    });
   }
 
   sendClientState(clientId: string, historyCollection: boolean) {
