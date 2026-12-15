@@ -17,6 +17,8 @@ public sealed class PrismAgentRuntime
     private readonly InternetBlockService internetBlock;
     private readonly ClientUpdateCoordinator updateCoordinator;
     private readonly TrayWatchdog trayWatchdog;
+    private readonly ChatMessageOutbox chatOutbox;
+    private readonly AiChatService aiChat;
     private readonly string agentVersion = GetAssemblyVersion();
     private readonly object reportLock = new();
     private readonly SemaphoreSlim dnsGate = new(1, 1);
@@ -58,6 +60,8 @@ public sealed class PrismAgentRuntime
                 logInformation,
                 logError);
         this.trayWatchdog = trayWatchdog ?? TrayWatchdog.CreateDefault(hostMode, logInformation, logError);
+        chatOutbox = ChatMessageOutbox.CreateDefault();
+        aiChat = new AiChatService(chatOutbox, logError: logError);
     }
 
     public async Task RunAsync(CancellationToken cancellationToken)
@@ -72,6 +76,9 @@ public sealed class PrismAgentRuntime
         var visitCollection = VisitCollector.RunAsync(apiClient, logInformation, logError, periodicCts.Token);
         var overlayWatch = RunDnsOverlayWatchAsync(periodicCts.Token);
         var internetBlockRefresh = RunInternetBlockRefreshAsync(periodicCts.Token);
+        var aiChatWatch = RunAiChatWatchAsync(periodicCts.Token);
+        var aiChatPipe = RunAiChatPipeAsync(periodicCts.Token);
+        var chatUploads = ChatMessageUploader.RunAsync(chatOutbox, apiClient, logInformation, logError, periodicCts.Token);
 
         try
         {
@@ -213,6 +220,17 @@ public sealed class PrismAgentRuntime
             }
             catch (OperationCanceledException)
             {
+            }
+
+            foreach (var aiChatTask in new[] { aiChatWatch, aiChatPipe, chatUploads })
+            {
+                try
+                {
+                    await aiChatTask;
+                }
+                catch (OperationCanceledException)
+                {
+                }
             }
         }
     }
@@ -504,6 +522,7 @@ public sealed class PrismAgentRuntime
                     : configuration.ClientName;
 
                 ApplyHistoryCollection(root);
+                ApplyAiChat(root);
                 logInformation?.Invoke($"Family Prism connection acknowledged for {name ?? configuration.ClientName}.");
                 WriteStatus(
                     configuration with { ClientName = name ?? configuration.ClientName },
@@ -515,6 +534,7 @@ public sealed class PrismAgentRuntime
 
             case "client-state":
                 ApplyHistoryCollection(root);
+                ApplyAiChat(root);
                 break;
 
             case "display-message":
@@ -586,6 +606,61 @@ public sealed class PrismAgentRuntime
         catch (Exception ex)
         {
             logError?.Invoke("History collection state could not be saved.", ex);
+        }
+    }
+
+    private void ApplyAiChat(JsonElement root)
+    {
+        if (!root.TryGetProperty("aiChat", out var property))
+        {
+            return;
+        }
+
+        try
+        {
+            aiChat.ApplyServer(property);
+        }
+        catch (Exception ex)
+        {
+            logError?.Invoke("AI chat access could not be applied.", ex);
+        }
+    }
+
+    /// <summary>Ends timed AI chat changes on time, even while offline (ADR 0009).</summary>
+    private async Task RunAiChatWatchAsync(CancellationToken cancellationToken)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+        while (await timer.WaitForNextTickAsync(cancellationToken))
+        {
+            try
+            {
+                aiChat.Tick();
+            }
+            catch (Exception ex)
+            {
+                logError?.Invoke("The AI chat time limit watch failed.", ex);
+            }
+        }
+    }
+
+    private async Task RunAiChatPipeAsync(CancellationToken cancellationToken)
+    {
+        var server = new AiChatPipeServer(aiChat, logInformation, logError);
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            try
+            {
+                await server.RunAsync(cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                return;
+            }
+            catch (Exception ex)
+            {
+                logError?.Invoke("The AI chat pipe stopped. Restarting it.", ex);
+                await Task.Delay(TimeSpan.FromSeconds(5), cancellationToken);
+            }
         }
     }
 

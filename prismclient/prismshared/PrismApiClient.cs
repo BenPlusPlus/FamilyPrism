@@ -139,6 +139,32 @@ public sealed class PrismApiClient
         }
     }
 
+    public async Task UploadChatMessagesAsync(
+        PrismConfiguration configuration,
+        IReadOnlyList<ChatMessageRecord> messages,
+        CancellationToken cancellationToken)
+    {
+        var endpoint = new Uri(
+            new Uri(configuration.ServerBaseUrl),
+            $"api/clients/{Uri.EscapeDataString(configuration.ClientId)}/chat-messages");
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
+        request.Headers.Add("x-client-id", configuration.ClientId);
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", configuration.Credential);
+        request.Content = JsonContent.Create(
+            new { messages },
+            options: new JsonSerializerOptions(JsonSerializerDefaults.Web));
+
+        using var response = await httpClient.SendAsync(request, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            throw await CreateApiExceptionAsync(
+                response,
+                cancellationToken,
+                "The Chat message upload failed.");
+        }
+    }
+
     public async Task ReportDnsResultAsync(
         PrismConfiguration configuration,
         DnsDirectiveResult result,
