@@ -12,6 +12,8 @@ The server sends AI chat access in `connected` and `client-state`, with its own 
 
 PrismCode can only control itself. A child can still reach AI through other apps, command-line tools such as `claude` or `codex` (including in PrismCode's own terminal), or chat websites. Blocking those is a separate, OS-level problem (app control such as AppLocker). Because of that, PrismCode doesn't defend against attacks that are harder than installing another AI app: running a modified copy of PrismCode's code with its own binary, or creating the pipe first while the Service restarts for an update. Installing per machine, failing closed, and having no off switch are enough to stop casual workarounds. Killing the Service still requires a Windows administrator, the same limit ADR 0002 accepts.
 
+PrismCode can also run its server somewhere else. A WSL backend runs inside WSL, which can't reach the Service's pipe, so AI chat is always refused there. A remote or SSH environment uses another machine's server, which FamilyPrism doesn't guard; reaching one requires that machine, which is no easier than installing another AI app.
+
 ## Considered Options
 
 - PrismCode calling prism-api directly (it would need the Client's credential on a disk the child can read, and nothing would end timed changes while offline)
