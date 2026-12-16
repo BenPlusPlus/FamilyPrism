@@ -1,4 +1,6 @@
+using System.IO.Pipes;
 using System.Net;
+using System.Security.Principal;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -320,6 +322,42 @@ public class AiChatPipeSessionTests : IDisposable
         Assert.Equal("error", (string?)Parse(session.HandleLine("not json"))["type"]);
         Assert.Equal("error", (string?)Parse(session.HandleLine("""{"id":"a","type":"delete-everything"}"""))["type"]);
         Assert.Equal(0, outbox.Count);
+    }
+}
+
+public class AiChatPipeCallerTests
+{
+    [Fact]
+    public async Task IdentifyingTheCallerLeavesTheConnectionRunningAsTheService()
+    {
+        var name = $"FamilyPrismTests-{Guid.NewGuid():N}";
+        await using var server = new NamedPipeServerStream(
+            name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+        await using var client = new NamedPipeClientStream(
+            ".", name, PipeDirection.InOut, PipeOptions.Asynchronous, TokenImpersonationLevel.Impersonation);
+        var connecting = server.WaitForConnectionAsync();
+        await client.ConnectAsync(5000);
+        await connecting;
+        var buffer = new byte[16];
+
+        // A pipe write waits for the other end to read, so each read starts before its write.
+        async Task SendAsync(byte[] line)
+        {
+            var reading = server.ReadAsync(buffer).AsTask();
+            await client.WriteAsync(line);
+            await reading;
+        }
+
+        // Windows only lets the server impersonate after it has read from the pipe.
+        await SendAsync("hello\n"u8.ToArray());
+
+        var caller = AiChatPipeServer.IdentifyCaller(server);
+
+        // The Service handles the connection's later requests after awaits like these. They must run
+        // as the Service (SYSTEM), not as the caller, or writing to the SYSTEM-only outbox fails.
+        await SendAsync("record\n"u8.ToArray());
+        Assert.Null(WindowsIdentity.GetCurrent(ifImpersonating: true));
+        Assert.Equal(WindowsUserName.FromIdentityName(WindowsIdentity.GetCurrent().Name), caller);
     }
 }
 
