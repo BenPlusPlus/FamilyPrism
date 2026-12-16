@@ -2,7 +2,7 @@
   "name": "prism-api",
   "private": true,
   "type": "module",
-  "packageManager": "pnpm@12.23.0",
+  "packageManager": "pnpm@12.29.0",
   "scripts": {
     "dev": "tsx watch server.ts",
     "migrate": "tsx app/data/migrate.ts",
@@ -14,7 +14,7 @@
     "node": "26.14.0"
   },
   "dependencies": {
-    "better-auth": "1.7.29",
+    "better-auth": "1.7.30",
     "dotenv": "18.0.10",
     "pg": "8.23.1",
     "remix": "3.3.0",
