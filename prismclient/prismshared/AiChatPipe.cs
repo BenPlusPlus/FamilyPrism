@@ -218,6 +218,25 @@ internal sealed class AiChatPipeServer(
             security);
     }
 
+    /// <summary>The Windows user on the other end of the pipe. Call after reading from it.</summary>
+    /// <remarks>
+    /// Reading <see cref="WindowsIdentity.GetCurrent()"/> while impersonating makes .NET remember the
+    /// impersonation in the current async context and impersonate again after every later await. Run
+    /// in a copy of the context, the rest of the connection would otherwise run as the caller, not
+    /// SYSTEM, and couldn't write the SYSTEM-only Chat message outbox.
+    /// </remarks>
+    internal static string IdentifyCaller(NamedPipeServerStream pipe)
+    {
+        var identityName = string.Empty;
+        var context = ExecutionContext.Capture()
+            ?? throw new InvalidOperationException("Execution context flow is suppressed; the caller can't be identified safely.");
+        ExecutionContext.Run(
+            context.CreateCopy(),
+            _ => pipe.RunAsClient(() => identityName = WindowsIdentity.GetCurrent().Name),
+            null);
+        return WindowsUserName.FromIdentityName(identityName);
+    }
+
     private async Task HandleConnectionAsync(NamedPipeServerStream pipe, CancellationToken cancellationToken)
     {
         var writeGate = new SemaphoreSlim(1, 1);
@@ -254,9 +273,7 @@ internal sealed class AiChatPipeServer(
                 string windowsUser;
                 try
                 {
-                    var identityName = string.Empty;
-                    pipe.RunAsClient(() => identityName = WindowsIdentity.GetCurrent().Name);
-                    windowsUser = WindowsUserName.FromIdentityName(identityName);
+                    windowsUser = IdentifyCaller(pipe);
                 }
                 catch (Exception ex)
                 {
