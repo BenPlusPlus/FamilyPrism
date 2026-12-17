@@ -1,7 +1,7 @@
 import type * as http from 'node:http'
 import type { Duplex } from 'node:stream'
 
-import { WebSocketServer, type RawData, type WebSocket } from 'ws'
+import { WebSocket, WebSocketServer, type RawData } from 'ws'
 
 import { buildAiChatPayload } from '../data/ai-chat-access.ts'
 import {
@@ -113,8 +113,21 @@ export async function handleClientMessage(
 
 export function attachRealtimeServer(server: http.Server) {
   let websocketServer = new WebSocketServer({ noServer: true })
+  let closing = false
+
+  // Upgrades that finish after shutdown must not leave a live socket behind.
+  websocketServer.on('connection', (websocket) => {
+    if (closing) {
+      websocket.terminate()
+    }
+  })
 
   server.on('upgrade', async (request, socket, head) => {
+    if (closing) {
+      socket.destroy()
+      return
+    }
+
     let requestUrl = new URL(request.url ?? '/', `http://${request.headers.host ?? 'localhost'}`)
 
     if (requestUrl.pathname === routes.bridgeWebsocket.href()) {
@@ -140,12 +153,20 @@ export function attachRealtimeServer(server: http.Server) {
     }
 
     let client = await authenticateClient(clientId, credential)
+    if (closing) {
+      socket.destroy()
+      return
+    }
     if (!client) {
       rejectUpgrade(socket, 401, 'Invalid client credentials')
       return
     }
 
     websocketServer.handleUpgrade(request, socket, head, (websocket) => {
+      if (websocket.readyState !== WebSocket.OPEN) {
+        return
+      }
+
       let managedSocket = websocket as ManagedSocket
       managedSocket.isAlive = true
 
@@ -198,4 +219,18 @@ export function attachRealtimeServer(server: http.Server) {
       })
     })
   })
+
+  return {
+    close() {
+      if (closing) {
+        return
+      }
+
+      closing = true
+      for (let client of [...websocketServer.clients]) {
+        client.terminate()
+      }
+      websocketServer.close()
+    },
+  }
 }

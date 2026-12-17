@@ -1,52 +1,65 @@
-import * as http from "node:http";
-
-import { createRequestListener } from "remix/node-fetch-server";
+import { serve } from "remix/node-fetch-server";
 
 import { getEnv } from "./app/config/env.ts";
 import { ensureDatabaseReady } from "./app/data/migrate.ts";
 import { attachRealtimeServer } from "./app/realtime/server.ts";
 import { router } from "./app/router.ts";
+import { requestWithPublicOrigin } from "./app/utils/request-origin.ts";
+
+const SHUTDOWN_DRAIN_MS = 30_000;
 
 let env = getEnv();
+let publicOrigin = new URL(env.betterAuthUrl);
 
 await ensureDatabaseReady();
 
-const server = http.createServer(
-  createRequestListener(
-    async (request) => {
-      try {
-        return await router.fetch(request);
-      } catch (error) {
-        console.error(error);
-        return new Response("Internal Server Error", { status: 500 });
-      }
-    },
-    {
-      host: new URL(env.betterAuthUrl).host,
-      protocol: new URL(env.betterAuthUrl).protocol,
-    },
-  ),
-);
-
-attachRealtimeServer(server);
-
-await new Promise<void>((resolve) => {
-  server.listen(env.port, resolve);
+const server = await serve({
+  port: env.port,
+  async fetch(request) {
+    try {
+      return await router.fetch(requestWithPublicOrigin(request, publicOrigin));
+    } catch (error) {
+      console.error(error);
+      return new Response("Internal Server Error", { status: 500 });
+    }
+  },
 });
-console.log(`Server listening on http://localhost:${env.port}`);
+
+let realtime = attachRealtimeServer(server.server);
+
+console.log(`Server listening on ${server.url.origin}`);
 
 let shuttingDown = false;
 
-function shutdown() {
+async function shutdown() {
   if (shuttingDown) {
+    realtime.close();
+    await server.stop(true);
     return;
   }
 
   shuttingDown = true;
-  server.close(() => {
+  realtime.close();
+
+  let timeout = setTimeout(() => {
+    void server.stop(true);
+  }, SHUTDOWN_DRAIN_MS);
+  timeout.unref();
+
+  try {
+    await server.stop();
+    clearTimeout(timeout);
     process.exit(0);
-  });
+  } catch (error) {
+    clearTimeout(timeout);
+    console.error(error);
+    process.exit(1);
+  }
 }
 
-process.on("SIGINT", shutdown);
-process.on("SIGTERM", shutdown);
+process.on("SIGINT", () => {
+  void shutdown();
+});
+process.on("SIGTERM", () => {
+  void shutdown();
+});
