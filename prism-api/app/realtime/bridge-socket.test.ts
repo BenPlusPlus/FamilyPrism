@@ -168,6 +168,34 @@ test('a bridge connects, gets the desired state, and its report shows on the dev
   }
 })
 
+test('closing the realtime server drops an open bridge socket', async () => {
+  await installTestPersistence()
+  let httpServer = http.createServer()
+  let realtime = attachRealtimeServer(httpServer)
+  await new Promise<void>((resolve) => httpServer.listen(0, '127.0.0.1', resolve))
+  let { port } = httpServer.address() as AddressInfo
+  let { bridge, credential } = await registerRouterBridge('Office PC')
+  let socket = new WebSocket(`ws://127.0.0.1:${port}${routes.bridgeWebsocket.href()}`, {
+    headers: { authorization: `Bearer ${credential}`, 'x-bridge-id': bridge.id },
+  })
+  let closed = new Promise<void>((resolve) => {
+    socket.once('close', () => resolve())
+  })
+
+  try {
+    await new Promise<void>((resolve, reject) => {
+      socket.once('open', () => resolve())
+      socket.once('error', reject)
+    })
+    realtime.close()
+    await closed
+  } finally {
+    socket.terminate()
+    httpServer.closeAllConnections()
+    await new Promise<void>((resolve) => httpServer.close(() => resolve()))
+  }
+})
+
 test('a bridge with the wrong credential is turned away', async () => {
   let server = await startServer()
   let { bridge } = await registerRouterBridge('Office PC')

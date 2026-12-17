@@ -3,7 +3,7 @@ import type { Duplex } from 'node:stream'
 
 import * as s from 'remix/data-schema'
 import { maxLength, minLength } from 'remix/data-schema/checks'
-import type { RawData, WebSocket, WebSocketServer } from 'ws'
+import { WebSocket, type RawData, type WebSocketServer } from 'ws'
 
 import { normalizeClientVersion } from '../data/client-package.ts'
 import { BRIDGE_ERROR_CODES, DEVICE_ERROR_CODES } from '../data/device-access.ts'
@@ -173,6 +173,11 @@ export async function handleBridgeUpgrade(
 }
 
 function attachBridgeSocket(bridgeId: string, name: string, websocket: WebSocket) {
+  // Shutdown can terminate the socket while the upgrade callback is still running.
+  if (websocket.readyState !== WebSocket.OPEN) {
+    return
+  }
+
   let alive = true
   bridgeRegistry.register(bridgeId, websocket)
 
