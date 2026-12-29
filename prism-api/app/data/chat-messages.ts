@@ -52,6 +52,14 @@ function retentionCutoff(now: Date, retentionDays: number) {
   return new Date(now.getTime() - retentionDays * 24 * 60 * 60 * 1000).toISOString()
 }
 
+/**
+ * Postgres can't store NUL in text. Refusing the batch over one would leave the Service retrying it
+ * forever, with every later Chat message stuck behind it.
+ */
+function withoutNul<T extends string | null>(value: T) {
+  return (value?.replaceAll('\0', '\uFFFD') ?? null) as T
+}
+
 /** Chat messages follow Visit retention, counted from when the server received them. */
 async function purgeExpiredChatMessages(now: Date, database: Database) {
   let retentionDays = await getVisitRetentionDays(database)
@@ -91,15 +99,15 @@ export async function ingestChatMessages(
         ) values (
           ${generateId()},
           ${clientId},
-          ${message.recordId},
-          ${message.windowsUser},
+          ${withoutNul(message.recordId)},
+          ${withoutNul(message.windowsUser)},
           ${message.kind},
-          ${message.provider},
-          ${message.model},
-          ${message.threadId},
-          ${message.threadTitle},
-          ${message.projectName},
-          ${message.text},
+          ${withoutNul(message.provider)},
+          ${withoutNul(message.model)},
+          ${withoutNul(message.threadId)},
+          ${withoutNul(message.threadTitle)},
+          ${withoutNul(message.projectName)},
+          ${withoutNul(message.text)},
           ${new Date(message.sentAt).toISOString()},
           ${receivedAt}
         )

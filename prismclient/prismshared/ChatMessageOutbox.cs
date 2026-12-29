@@ -54,7 +54,10 @@ internal sealed class ChatMessageOutbox(string directory, int capacity = ChatMes
         }
     }
 
-    /// <summary>The oldest records, up to <paramref name="max"/>. Unreadable files are dropped.</summary>
+    /// <summary>
+    /// The oldest records, up to <paramref name="max"/>. Files that hold no valid record are dropped;
+    /// ones that can't be opened right now, such as during a virus scan, are kept for the next try.
+    /// </summary>
     public IReadOnlyList<ChatMessageRecord> Peek(int max, Action<string, Exception?>? logError = null)
     {
         lock (gate)
@@ -81,7 +84,12 @@ internal sealed class ChatMessageOutbox(string directory, int capacity = ChatMes
                         continue;
                     }
                 }
-                catch (Exception ex) when (ex is JsonException or IOException)
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    logError?.Invoke($"A Chat message record could not be opened. It stays queued: {Path.GetFileName(path)}", ex);
+                    continue;
+                }
+                catch (JsonException ex)
                 {
                     logError?.Invoke($"A Chat message record could not be read and was dropped: {Path.GetFileName(path)}", ex);
                 }
