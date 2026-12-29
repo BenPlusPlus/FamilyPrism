@@ -462,4 +462,19 @@ public class ChatMessageUploaderTests : IDisposable
         Assert.Equal(3, outbox.Count);
         Assert.Equal(["message 0", "message 1", "message 2"], outbox.Peek(10).Select(record => record.Text));
     }
+
+    [Fact]
+    public void ARecordThatIsLockedForAMomentIsKeptAndDoesNotHoldUpTheRest()
+    {
+        var outbox = FilledOutbox(2);
+        var first = Directory.GetFiles(Path.Combine(root, "ChatOutbox"), "*.json").Order(StringComparer.Ordinal).First();
+
+        // Sharing only delete is the case that used to lose the record: unreadable, but deletable.
+        using (new FileStream(first, FileMode.Open, FileAccess.Read, FileShare.Delete))
+        {
+            Assert.Equal(["message 1"], outbox.Peek(10).Select(record => record.Text));
+        }
+
+        Assert.Equal(["message 0", "message 1"], outbox.Peek(10).Select(record => record.Text));
+    }
 }

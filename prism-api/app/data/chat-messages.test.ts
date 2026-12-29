@@ -52,6 +52,21 @@ test('a retried upload stores each record once', async () => {
   assert.equal((await listChatMessages(client.id, 1, NOW)).total, 2)
 })
 
+test('a NUL in one message is replaced, so it cannot block the batch', async () => {
+  await installTestPersistence()
+  let { client } = await registerClient('Den PC')
+
+  await ingestChatMessages(
+    client.id,
+    [message({ text: 'pasted\0text', threadTitle: 'a\0b' }), message({ text: 'next' })],
+    NOW,
+  )
+
+  let { messages } = await listChatMessages(client.id, 1, NOW)
+  assert.deepEqual(messages.map((entry) => entry.text).sort(), ['next', 'pasted\uFFFDtext'])
+  assert.ok(messages.some((entry) => entry.threadTitle === 'a\uFFFDb'))
+})
+
 test('a PC clock set back can neither expire nor bury new messages', async () => {
   await installTestPersistence()
   let { client } = await registerClient('Den PC')
